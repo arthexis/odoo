@@ -2,7 +2,7 @@
 
 import concurrent.futures
 import datetime as dt
-from importlib.metadata import requires, version
+from importlib.metadata import version
 from pathlib import Path
 import socket
 import ssl
@@ -12,7 +12,6 @@ from OpenSSL import crypto
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from packaging.requirements import Requirement
 from urllib3.contrib.pyopenssl import PyOpenSSLContext
 
 
@@ -39,10 +38,10 @@ key_pem = key.private_bytes(
     serialization.NoEncryption(),
 )
 
-request_requirement = next(
-    Requirement(line) for line in requires("requests") if line.lower().startswith("urllib3")
-)
-assert request_requirement.specifier.contains(version("urllib3"))
+assert version("requests") == "2.34.2"
+assert version("urllib3") == "2.8.1"
+assert version("cryptography") == "51.0.1"
+assert version("pyOpenSSL") == "26.5.1"
 
 with tempfile.TemporaryDirectory() as directory:
     cert = Path(directory) / "certificate.pem"
