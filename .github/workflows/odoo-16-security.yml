@@ -37,15 +37,18 @@ jobs:
             --workdir /source odoo-security-regressions bash -euc '
               export TZ=UTC
               pg_ctlcluster 15 main start
-              runuser -u postgres -- createdb odoo_patch_lab
-              runuser -u postgres -- python -B odoo-bin --config=/dev/null \
-                --db_host=/var/run/postgresql --db_user=postgres --database=odoo_patch_lab \
+              useradd --create-home odoo_lab
+              runuser -u postgres -- createuser odoo_lab
+              runuser -u postgres -- createdb --owner=odoo_lab odoo_patch_lab
+              runuser -u postgres -- psql -v ON_ERROR_STOP=1 -d odoo_patch_lab -c "CREATE EXTENSION unaccent; CREATE EXTENSION pg_trgm;"
+              runuser -u odoo_lab -- python -B odoo-bin --config=/dev/null \
+                --db_host=/var/run/postgresql --db_user=odoo_lab --database=odoo_patch_lab \
                 --addons-path=addons --data-dir=/tmp/odoo-data --no-http --max-cron-threads=0 \
                 --without-demo=all --stop-after-init -i test_read_group,test_mail,sale_management,account,portal \
                 --test-tags="/base:TestSanitizer.test_meta_charset_mismatch,/base:TestSanitizer.test_quote_outlook_html,/test_read_group,/test_mail:TestAPI.test_message_update_content,/portal:TestPortalWizard.test_portal_wizard_acl,/portal:TestMessageFormatPortal.test_mail_message_format,/sale:TestSaleOrder.test_sale_order_standard_flow,/sale:TestAccessRights.test_access_portal_user,/account:TestAccountJournalDashboard.test_customer_invoice_dashboard" \
                 --logfile=/tmp/odoo-test.log || { tail -n 200 /tmp/odoo-test.log; exit 1; }
-              grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log
+              grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log || { tail -n 100 /tmp/odoo-test.log; exit 1; }
               for test_case in test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard; do
-                grep -Eq "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
+                grep -E "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
               done
             '
