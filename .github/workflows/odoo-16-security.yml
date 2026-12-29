@@ -36,6 +36,7 @@ jobs:
           docker run --rm --network none --mount "type=bind,src=$PWD,dst=/source,readonly" \
             --workdir /source odoo-security-regressions bash -euc '
               export TZ=UTC
+              python -B .github/tests/odoo_tls_smoke.py
               pg_ctlcluster 15 main start
               useradd --create-home odoo_lab
               runuser -u postgres -- createuser odoo_lab
