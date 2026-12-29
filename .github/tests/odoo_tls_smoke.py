@@ -74,9 +74,12 @@ with tempfile.TemporaryDirectory() as directory:
                 connection.sendall(b"ok")
 
         pending = executor.submit(accept)
-        with client.wrap_socket(right, server_hostname=name) as connection:
+        connection = client.wrap_socket(right, server_hostname=name)
+        try:
             connection.sendall(b"synthetic TLS")
             assert connection.recv(32) == b"ok"
+        finally:
+            connection.close()
         pending.result(timeout=10)
 
 print("Synthetic SMTP client context and mutual TLS passed without network access.")
