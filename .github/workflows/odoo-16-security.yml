@@ -46,7 +46,7 @@ jobs:
                 --addons-path=addons --data-dir=/tmp/odoo-data --no-http --max-cron-threads=0 \
                 --without-demo=all --stop-after-init -i test_read_group,test_mail,sale_management,l10n_generic_coa,portal \
                 --test-tags="/base:TestSanitizer.test_meta_charset_mismatch,/base:TestSanitizer.test_quote_outlook_html,/test_read_group,/test_mail:TestAPI.test_message_update_content,/portal:TestPortalWizard.test_portal_wizard_acl,/portal:TestMessageFormatPortal.test_mail_message_format,/sale:TestSaleOrder.test_sale_order_standard_flow,/sale:TestAccessRights.test_access_portal_user,/account:TestAccountJournalDashboard.test_customer_invoice_dashboard" \
-                --logfile=/tmp/odoo-test.log || { tail -n 200 /tmp/odoo-test.log; exit 1; }
+                --logfile=/tmp/odoo-test.log || { grep -E -A 30 "ERROR|Traceback" /tmp/odoo-test.log | tail -n 240; tail -n 50 /tmp/odoo-test.log; exit 1; }
               grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log || { tail -n 100 /tmp/odoo-test.log; exit 1; }
               if grep -Ei "skipped .*test_customer_invoice_dashboard|Accounting Tests skipped" /tmp/odoo-test.log; then exit 1; fi
               for test_case in test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard; do
