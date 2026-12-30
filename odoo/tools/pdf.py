@@ -94,6 +94,15 @@ UnbrandedPdfFileWriter = PdfFileWriter
 class BrandedFileWriter(UnbrandedPdfFileWriter):
     def __init__(self):
         super().__init__()
+        self._set_odoo_metadata()
+
+    def cloneReaderDocumentRoot(self, reader):
+        super().cloneReaderDocumentRoot(reader)
+        if PDF_BACKEND == "pypdf":
+            # pypdf clears writer metadata when cloning the document root.
+            self._set_odoo_metadata()
+
+    def _set_odoo_metadata(self):
         self.addMetadata({
             '/Creator': "Odoo",
             '/Producer': "Odoo",
@@ -313,20 +322,26 @@ class OdooPdfFileWriter(PdfFileWriter):
     def cloneReaderDocumentRoot(self, reader):
         super().cloneReaderDocumentRoot(reader)
         self._reader = reader
-        # Try to read the header coming in, and reuse it in our new PDF
-        # This is done in order to allows modifying PDF/A files after creating them (as PyPDF does not read it)
-        stream = reader.stream
-        stream.seek(0)
-        header = stream.readlines(9)
-        # Should always be true, the first line of a pdf should have 9 bytes (%PDF-1.x plus a newline)
-        if len(header) == 1:
-            # If we found a header, set it back to the new pdf
-            self._header = header[0]
-            # Also check the second line. If it is PDF/A, it should be a line starting by % following by four bytes + \n
-            second_line = stream.readlines(1)[0]
-            if second_line.decode('latin-1')[0] == '%' and len(second_line) == 6:
-                self._header += second_line
-                self.is_pdfa = True
+        if PDF_BACKEND == "pypdf":
+            # The writer emits its own binary marker on the second line.
+            self.pdf_header = reader.pdf_header
+            metadata = reader.xmp_metadata
+            self.is_pdfa = bool(metadata and metadata.pdfaid_part)
+        else:
+            # Try to read the header coming in, and reuse it in our new PDF
+            # This is done in order to allows modifying PDF/A files after creating them (as PyPDF does not read it)
+            stream = reader.stream
+            stream.seek(0)
+            header = stream.readlines(9)
+            # Should always be true, the first line of a pdf should have 9 bytes (%PDF-1.x plus a newline)
+            if len(header) == 1:
+                # If we found a header, set it back to the new pdf
+                self._header = header[0]
+                # Also check the second line. If it is PDF/A, it should be a line starting by % following by four bytes + \n
+                second_line = stream.readlines(1)[0]
+                if second_line.decode('latin-1')[0] == '%' and len(second_line) == 6:
+                    self._header += second_line
+                    self.is_pdfa = True
         # Look if we have an ID in the incoming stream and use it.
         pdf_id = reader.trailer.get('/ID', None)
         if pdf_id:
@@ -343,7 +358,10 @@ class OdooPdfFileWriter(PdfFileWriter):
         # where 'n' is a single digit number between 0 (30h) and 7 (37h) "
         # " The aforementioned EOL marker shall be immediately followed by a % (25h) character followed by at least four
         # bytes, each of whose encoded byte values shall have a decimal value greater than 127 "
-        self._header = b"%PDF-1.7\n%\xFF\xFF\xFF\xFF"
+        if PDF_BACKEND == "pypdf":
+            self.pdf_header = "%PDF-1.7"
+        else:
+            self._header = b"%PDF-1.7\n%\xFF\xFF\xFF\xFF"
 
         # Add a document ID to the trailer. This is only needed when using encryption with regular PDF, but is required
         # when using PDF/A

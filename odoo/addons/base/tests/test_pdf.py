@@ -23,6 +23,15 @@ class TestPdf(TransactionCase):
             stream.seek(0)
             return list(pdf.OdooPdfFileReader(stream).getAttachments())
 
+    def test_pdf_merger_without_bookmarks(self):
+        merger = pdf.PdfFileMerger()
+        merger.append(pdf.PdfFileReader(io.BytesIO(self.file)), import_bookmarks=False)
+        merger.append(pdf.PdfFileReader(io.BytesIO(self.file)), import_bookmarks=False)
+        with io.BytesIO() as stream:
+            merger.write(stream)
+            stream.seek(0)
+            self.assertEqual(pdf.PdfFileReader(stream).getNumPages(), 2)
+
     def test_rotate_pdf(self):
         content = pdf.rotate_pdf(self.file)
         reader = pdf.PdfFileReader(io.BytesIO(content))
@@ -47,11 +56,11 @@ class TestPdf(TransactionCase):
         pdf_writer.cloneReaderDocumentRoot(self.minimal_pdf_reader)
 
         pdf_writer.addAttachment('test_attachment.txt', b'My awesome attachment')
-        attachments = list(self.minimal_pdf_reader.getAttachments())
+        attachments = self._written_attachments(pdf_writer)
         self.assertEqual(len(attachments), 1)
 
         pdf_writer.addAttachment('another_attachment.txt', b'My awesome OTHER attachment')
-        attachments = list(self.minimal_pdf_reader.getAttachments())
+        attachments = self._written_attachments(pdf_writer)
         self.assertEqual(len(attachments), 2)
 
     def test_odoo_pdf_file_reader_with_owner_encryption(self):
