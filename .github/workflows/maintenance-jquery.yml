@@ -1,0 +1,30 @@
+name: Odoo 16 jQuery compatibility
+
+on:
+  pull_request:
+    paths:
+      - addons/web/static/lib/jquery/jquery.js
+      - addons/website/models/website_snippet_filter.py
+      - addons/website/static/src/snippets/s_rating/options.js
+      - addons/mass_mailing/static/src/snippets/s_rating/options.js
+      - tools/maintenance/jquery/**
+      - .github/workflows/maintenance-jquery.yml
+
+permissions:
+  contents: read
+
+jobs:
+  browser-plugins:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked fixture dependencies
+        working-directory: tools/maintenance/jquery
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify vendor source and run DOM compatibility
+        run: |
+          test "$(git hash-object addons/web/static/lib/jquery/jquery.js)" = cee32527fad8cb136231073fec2ad28d26af886a
+          node tools/maintenance/jquery/compatibility.cjs
