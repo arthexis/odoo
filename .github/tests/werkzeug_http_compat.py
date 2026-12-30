@@ -3,8 +3,12 @@
 from unittest.mock import patch
 
 import odoo
-from odoo.addons.bus.websocket import WebsocketConnectionHandler
 from odoo.http import FutureResponse, Request, ROUTING_KEYS
+from odoo.modules.module import initialize_sys_path
+
+odoo.tools.config.parse_config(['--config=/dev/null', '--addons-path=addons', '--no-http'])
+initialize_sys_path()
+from odoo.addons.bus.websocket import WebsocketConnectionHandler
 
 assert "websocket" in ROUTING_KEYS
 response = FutureResponse()
