@@ -41,13 +41,13 @@ jobs:
           build_dir="$(mktemp -d)"
           sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
           cp .github/tests/odoo-linux310-wheels.lock "$build_dir/wheels.lock"
-          cp .github/tests/pypdf-linux310.lock .github/tests/werkzeug-linux310.lock "$build_dir/"
+          cp .github/tests/r3-pypdf-linux310.lock .github/tests/werkzeug-linux310.lock "$build_dir/"
           cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
           FROM python:3.10-bookworm
           RUN apt-get update && apt-get install -y --no-install-recommends postgresql chromium chromium-driver python3-selenium wkhtmltopdf fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
-          COPY requirements.txt wheels.lock pypdf-linux310.lock werkzeug-linux310.lock /tmp/
+          COPY requirements.txt wheels.lock r3-pypdf-linux310.lock werkzeug-linux310.lock /tmp/
           RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8'
-          RUN pip install --only-binary=:all: --no-deps --require-hashes -r /tmp/wheels.lock -r /tmp/pypdf-linux310.lock -r /tmp/werkzeug-linux310.lock
+          RUN pip install --only-binary=:all: --no-deps --require-hashes -r /tmp/wheels.lock -r /tmp/r3-pypdf-linux310.lock -r /tmp/werkzeug-linux310.lock
           DOCKERFILE
           docker build -t odoo-jquery-portal "$build_dir"
       - name: Run PostgreSQL, Odoo and Chromium with loopback only

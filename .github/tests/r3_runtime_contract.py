@@ -6,6 +6,8 @@ from importlib.metadata import distributions, version
 
 from odoo.tools import pdf
 
+assert version("typing_extensions") == "4.16.0"
+
 maintained = os.environ["ODOO_PDF_VARIANT"] == "maintained"
 if maintained:
     assert pdf.PDF_BACKEND == "pypdf", pdf.PDF_BACKEND

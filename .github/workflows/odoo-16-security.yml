@@ -29,7 +29,7 @@ jobs:
           build_dir="$(mktemp -d)"
           sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
           cp .github/tests/werkzeug-linux310.lock "$build_dir/werkzeug.lock"
-          cp .github/tests/pypdf-linux310.lock "$build_dir/pypdf.lock"
+          cp .github/tests/r3-pypdf-linux310.lock "$build_dir/pypdf.lock"
           cp .github/tests/odoo-linux310-wheels.lock "$build_dir/current-wheels.lock"
           cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
           FROM python:3.10-bookworm
