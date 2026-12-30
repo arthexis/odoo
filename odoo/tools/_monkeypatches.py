@@ -5,7 +5,13 @@ from shutil import copyfileobj
 
 _logger = logging.getLogger(__name__)
 
+from werkzeug import urls as werkzeug_urls
 from werkzeug.datastructures import FileStorage
+
+# Werkzeug 3 removed the URL API still used by Odoo 16 and its addons.
+if not hasattr(werkzeug_urls, 'url_join'):
+    from ._vendor.werkzeug_urls import patch_werkzeug
+    patch_werkzeug()
 
 try:
     from xlrd import xlsx

@@ -13,6 +13,10 @@ permissions:
 jobs:
   synthetic-regressions:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        werkzeug: [legacy, maintained]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -23,13 +27,17 @@ jobs:
         run: |
           build_dir="$(mktemp -d)"
           sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
+          cp .github/tests/werkzeug-linux310.lock "$build_dir/werkzeug.lock"
           cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
           FROM python:3.10-bookworm
           RUN apt-get update && apt-get install -y --no-install-recommends postgresql && rm -rf /var/lib/apt/lists/*
           COPY requirements.txt /tmp/requirements.txt
           RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
+          ARG WERKZEUG
+          COPY werkzeug.lock /tmp/werkzeug.lock
+          RUN if [ "$WERKZEUG" = maintained ]; then pip install --only-binary=:all: --no-deps --require-hashes -r /tmp/werkzeug.lock; fi
           DOCKERFILE
-          docker build -t odoo-security-regressions "$build_dir"
+          docker build --build-arg WERKZEUG=${{ matrix.werkzeug }} -t odoo-security-regressions "$build_dir"
       - name: Run synthetic database tests without external networking
         shell: bash
         run: |
