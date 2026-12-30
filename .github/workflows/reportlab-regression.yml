@@ -1,0 +1,57 @@
+name: ReportLab dependency regression
+
+on:
+  pull_request:
+    branches: [maintenance/16.0-base-26031c4]
+    paths:
+      - requirements.txt
+      - .github/workflows/reportlab-regression.yml
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix:
+        python: ['3.10', '3.11']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the repository pins for ReportLab and Pillow
+        shell: bash
+        run: |
+          awk '/^(reportlab|Pillow)==/' requirements.txt > /tmp/reportlab-requirements.txt
+          python -m pip install -r /tmp/reportlab-requirements.txt
+      - name: Render a synthetic PDF with networking disabled
+        shell: bash
+        run: |
+          sudo unshare --net -- "$(command -v python)" - <<'PY'
+          import io
+          from importlib.metadata import version
+
+          from PIL import Image
+          from reportlab.lib.utils import ImageReader
+          from reportlab.pdfgen.canvas import Canvas
+
+          assert version("reportlab") == "3.6.13"
+          image = io.BytesIO()
+          Image.new("RGB", (16, 16), "blue").save(image, format="PNG")
+          image.seek(0)
+
+          output = io.BytesIO()
+          document = Canvas(output)
+          document.drawString(20, 50, "Synthetic Odoo dependency check")
+          document.drawImage(ImageReader(image), 20, 20, 16, 16)
+          document.save()
+
+          pdf = output.getvalue()
+          assert pdf.startswith(b"%PDF-")
+          assert b"/Subtype /Image" in pdf
+          assert pdf.rstrip().endswith(b"%%EOF")
+          PY
