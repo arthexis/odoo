@@ -17,6 +17,17 @@ class TestPdf(TransactionCase):
         self.minimal_reader_buffer = io.BytesIO(self.file)
         self.minimal_pdf_reader = pdf.OdooPdfFileReader(self.minimal_reader_buffer)
 
+    def _written_attachments(self, writer):
+        with io.BytesIO() as stream:
+            writer.write(stream)
+            stream.seek(0)
+            return list(pdf.OdooPdfFileReader(stream).getAttachments())
+
+    def test_rotate_pdf(self):
+        content = pdf.rotate_pdf(self.file)
+        reader = pdf.PdfFileReader(io.BytesIO(content))
+        self.assertEqual(reader.getPage(0).get('/Rotate'), 90)
+
     def test_odoo_pdf_file_reader(self):
         attachments = list(self.minimal_pdf_reader.getAttachments())
         self.assertEqual(len(attachments), 0)
@@ -25,7 +36,7 @@ class TestPdf(TransactionCase):
         pdf_writer.cloneReaderDocumentRoot(self.minimal_pdf_reader)
         pdf_writer.addAttachment('test_attachment.txt', b'My awesome attachment')
 
-        attachments = list(self.minimal_pdf_reader.getAttachments())
+        attachments = self._written_attachments(pdf_writer)
         self.assertEqual(len(attachments), 1)
 
     def test_odoo_pdf_file_writer(self):

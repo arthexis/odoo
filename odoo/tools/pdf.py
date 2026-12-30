@@ -13,34 +13,53 @@ from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+# The legacy backend remains the default until the candidate passes homologation.
 try:
-    # class were renamed in PyPDF2 > 2.0
-    # https://pypdf2.readthedocs.io/en/latest/user/migration-1-to-2.html#classes
-    from PyPDF2 import PdfReader
     import PyPDF2
-    # monkey patch to discard unused arguments as the old arguments were not discarded in the transitional class
-    # https://pypdf2.readthedocs.io/en/2.0.0/_modules/PyPDF2/_reader.html#PdfReader
-    class PdfFileReader(PdfReader):
-        def __init__(self, *args, **kwargs):
-            if "strict" not in kwargs and len(args) < 2:
-                kwargs["strict"] = True  # maintain the default
-            kwargs = {k:v for k, v in kwargs.items() if k in ('strict', 'stream')}
-            super().__init__(*args, **kwargs)
+except ModuleNotFoundError as error:
+    if error.name != "PyPDF2":
+        raise
+    from ._vendor.odoo_pypdf import PdfReader as PdfFileReader, PdfWriter as PdfFileWriter, PdfFileMerger, errors, generic
+    PDF_BACKEND = "pypdf"
+    PdfReadError = errors.PdfReadError
+    PdfStreamError = errors.PdfStreamError
+    DictionaryObject = generic.DictionaryObject
+    NameObject = generic.NameObject
+    ArrayObject = generic.ArrayObject
+    DecodedStreamObject = generic.DecodedStreamObject
+    NumberObject = generic.NumberObject
+    ByteStringObject = generic.ByteStringObject
+    createStringObject = generic.create_string_object
+else:
+    PDF_BACKEND = "PyPDF2"
+    try:
+        # class were renamed in PyPDF2 > 2.0
+        # https://pypdf2.readthedocs.io/en/latest/user/migration-1-to-2.html#classes
+        from PyPDF2 import PdfReader
+        import PyPDF2
+        # monkey patch to discard unused arguments as the old arguments were not discarded in the transitional class
+        # https://pypdf2.readthedocs.io/en/2.0.0/_modules/PyPDF2/_reader.html#PdfReader
+        class PdfFileReader(PdfReader):
+            def __init__(self, *args, **kwargs):
+                if "strict" not in kwargs and len(args) < 2:
+                    kwargs["strict"] = True  # maintain the default
+                kwargs = {k:v for k, v in kwargs.items() if k in ('strict', 'stream')}
+                super().__init__(*args, **kwargs)
 
-    PyPDF2.PdfFileReader = PdfFileReader
-    from PyPDF2 import PdfFileWriter, PdfFileReader
-    PdfFileWriter._addObject = PdfFileWriter._add_object
-except ImportError:
-    from PyPDF2 import PdfFileWriter, PdfFileReader
+        PyPDF2.PdfFileReader = PdfFileReader
+        from PyPDF2 import PdfFileWriter, PdfFileReader
+        PdfFileWriter._addObject = PdfFileWriter._add_object
+    except ImportError:
+        from PyPDF2 import PdfFileWriter, PdfFileReader
 
-from PyPDF2 import PdfFileMerger
+    from PyPDF2 import PdfFileMerger
 
-try:
-    from PyPDF2.errors import PdfReadError, PdfStreamError
-except ImportError:
-    from PyPDF2.utils import PdfReadError, PdfStreamError
+    try:
+        from PyPDF2.errors import PdfReadError, PdfStreamError
+    except ImportError:
+        from PyPDF2.utils import PdfReadError, PdfStreamError
 
-from PyPDF2.generic import DictionaryObject, NameObject, ArrayObject, DecodedStreamObject, NumberObject, createStringObject, ByteStringObject
+    from PyPDF2.generic import DictionaryObject, NameObject, ArrayObject, DecodedStreamObject, NumberObject, createStringObject, ByteStringObject
 
 try:
     from fontTools.ttLib import TTFont

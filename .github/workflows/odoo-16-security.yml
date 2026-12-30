@@ -13,6 +13,10 @@ permissions:
 jobs:
   synthetic-regressions:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        pdf: [legacy, maintained]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -23,20 +27,27 @@ jobs:
         run: |
           build_dir="$(mktemp -d)"
           sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
+          cp .github/tests/pypdf-linux310.lock "$build_dir/pypdf.lock"
           cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
           FROM python:3.10-bookworm
           RUN apt-get update && apt-get install -y --no-install-recommends postgresql && rm -rf /var/lib/apt/lists/*
           COPY requirements.txt /tmp/requirements.txt
-          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
+          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8'
+          ARG PDF_BACKEND
+          COPY pypdf.lock /tmp/pypdf.lock
+          RUN if [ "$PDF_BACKEND" = maintained ]; then pip install --only-binary=:all: --no-deps --require-hashes -r /tmp/pypdf.lock; else pip install 'PyPDF2==2.12.1'; fi
           DOCKERFILE
-          docker build -t odoo-security-regressions "$build_dir"
+          docker build --build-arg PDF_BACKEND=${{ matrix.pdf }} -t odoo-security-regressions "$build_dir"
       - name: Run synthetic database tests without external networking
         shell: bash
         run: |
-          docker run --rm --network none --mount "type=bind,src=$PWD,dst=/source,readonly" \
+          docker run --rm --network none -e PDF_BACKEND=${{ matrix.pdf }} --mount "type=bind,src=$PWD,dst=/source,readonly" \
             --workdir /source odoo-security-regressions bash -euc '
               export TZ=UTC
               python -B .github/tests/odoo_tls_smoke.py
+              if [ "$PDF_BACKEND" = maintained ]; then
+                python -B -c "from odoo.tools import pdf; assert pdf.PDF_BACKEND == \"pypdf\"; print(pdf.PDF_BACKEND)"
+              fi
               pg_ctlcluster 15 main start
               useradd --create-home odoo_lab
               runuser -u postgres -- createuser odoo_lab
@@ -50,7 +61,7 @@ jobs:
                 --logfile=/tmp/odoo-test.log || { grep -E -A 30 "ERROR|Traceback" /tmp/odoo-test.log | tail -n 240; tail -n 50 /tmp/odoo-test.log; exit 1; }
               grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log || { tail -n 100 /tmp/odoo-test.log; exit 1; }
               if grep -Ei "skipped .*test_customer_invoice_dashboard|Accounting Tests skipped" /tmp/odoo-test.log; then exit 1; fi
-              for test_case in test_merge_pdf test_branded_file_writer test_odoo_pdf_file_reader_with_owner_encryption test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard test_11_image_process_size test_10_image_autoresize; do
+              for test_case in test_merge_pdf test_rotate_pdf test_branded_file_writer test_odoo_pdf_file_reader_with_owner_encryption test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard test_11_image_process_size test_10_image_autoresize; do
                 grep -E "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
               done
             '
@@ -77,3 +88,4 @@ jobs:
         run: |
           sudo unshare --net -- "$(command -v python)" -B odoo-bin --version | grep -E 'Odoo Server 16\.0'
           sudo unshare --net -- "$(command -v python)" -B .github/tests/odoo_tls_smoke.py
+
