@@ -33,6 +33,13 @@ try:
 except ImportError:
     from PyPDF2 import PdfFileWriter, PdfFileReader
 
+from PyPDF2 import PdfFileMerger
+
+try:
+    from PyPDF2.errors import PdfReadError, PdfStreamError
+except ImportError:
+    from PyPDF2.utils import PdfReadError, PdfStreamError
+
 from PyPDF2.generic import DictionaryObject, NameObject, ArrayObject, DecodedStreamObject, NumberObject, createStringObject, ByteStringObject
 
 try:
@@ -62,7 +69,10 @@ def _unwrapping_get(self, key, default=None):
 DictionaryObject.get = _unwrapping_get
 
 
-class BrandedFileWriter(PdfFileWriter):
+UnbrandedPdfFileWriter = PdfFileWriter
+
+
+class BrandedFileWriter(UnbrandedPdfFileWriter):
     def __init__(self):
         super().__init__()
         self.addMetadata({
