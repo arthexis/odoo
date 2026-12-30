@@ -37,6 +37,7 @@ jobs:
             --workdir /source odoo-security-regressions bash -euc '
               export TZ=UTC
               python -B .github/tests/odoo_tls_smoke.py
+              PYTHONPATH=/source python -B .github/tests/werkzeug_http_compat.py
               pg_ctlcluster 15 main start
               useradd --create-home odoo_lab
               runuser -u postgres -- createuser odoo_lab
