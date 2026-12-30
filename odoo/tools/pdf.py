@@ -13,27 +13,53 @@ from reportlab.lib.units import cm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+# The legacy backend remains the default until the candidate passes homologation.
 try:
-    # class were renamed in PyPDF2 > 2.0
-    # https://pypdf2.readthedocs.io/en/latest/user/migration-1-to-2.html#classes
-    from PyPDF2 import PdfReader
     import PyPDF2
-    # monkey patch to discard unused arguments as the old arguments were not discarded in the transitional class
-    # https://pypdf2.readthedocs.io/en/2.0.0/_modules/PyPDF2/_reader.html#PdfReader
-    class PdfFileReader(PdfReader):
-        def __init__(self, *args, **kwargs):
-            if "strict" not in kwargs and len(args) < 2:
-                kwargs["strict"] = True  # maintain the default
-            kwargs = {k:v for k, v in kwargs.items() if k in ('strict', 'stream')}
-            super().__init__(*args, **kwargs)
+except ModuleNotFoundError as error:
+    if error.name != "PyPDF2":
+        raise
+    from ._vendor.odoo_pypdf import PdfReader as PdfFileReader, PdfWriter as PdfFileWriter, PdfFileMerger, errors, generic
+    PDF_BACKEND = "pypdf"
+    PdfReadError = errors.PdfReadError
+    PdfStreamError = errors.PdfStreamError
+    DictionaryObject = generic.DictionaryObject
+    NameObject = generic.NameObject
+    ArrayObject = generic.ArrayObject
+    DecodedStreamObject = generic.DecodedStreamObject
+    NumberObject = generic.NumberObject
+    ByteStringObject = generic.ByteStringObject
+    createStringObject = generic.create_string_object
+else:
+    PDF_BACKEND = "PyPDF2"
+    try:
+        # class were renamed in PyPDF2 > 2.0
+        # https://pypdf2.readthedocs.io/en/latest/user/migration-1-to-2.html#classes
+        from PyPDF2 import PdfReader
+        import PyPDF2
+        # monkey patch to discard unused arguments as the old arguments were not discarded in the transitional class
+        # https://pypdf2.readthedocs.io/en/2.0.0/_modules/PyPDF2/_reader.html#PdfReader
+        class PdfFileReader(PdfReader):
+            def __init__(self, *args, **kwargs):
+                if "strict" not in kwargs and len(args) < 2:
+                    kwargs["strict"] = True  # maintain the default
+                kwargs = {k:v for k, v in kwargs.items() if k in ('strict', 'stream')}
+                super().__init__(*args, **kwargs)
 
-    PyPDF2.PdfFileReader = PdfFileReader
-    from PyPDF2 import PdfFileWriter, PdfFileReader
-    PdfFileWriter._addObject = PdfFileWriter._add_object
-except ImportError:
-    from PyPDF2 import PdfFileWriter, PdfFileReader
+        PyPDF2.PdfFileReader = PdfFileReader
+        from PyPDF2 import PdfFileWriter, PdfFileReader
+        PdfFileWriter._addObject = PdfFileWriter._add_object
+    except ImportError:
+        from PyPDF2 import PdfFileWriter, PdfFileReader
 
-from PyPDF2.generic import DictionaryObject, NameObject, ArrayObject, DecodedStreamObject, NumberObject, createStringObject, ByteStringObject
+    from PyPDF2 import PdfFileMerger
+
+    try:
+        from PyPDF2.errors import PdfReadError, PdfStreamError
+    except ImportError:
+        from PyPDF2.utils import PdfReadError, PdfStreamError
+
+    from PyPDF2.generic import DictionaryObject, NameObject, ArrayObject, DecodedStreamObject, NumberObject, createStringObject, ByteStringObject
 
 try:
     from fontTools.ttLib import TTFont
@@ -62,9 +88,21 @@ def _unwrapping_get(self, key, default=None):
 DictionaryObject.get = _unwrapping_get
 
 
-class BrandedFileWriter(PdfFileWriter):
+UnbrandedPdfFileWriter = PdfFileWriter
+
+
+class BrandedFileWriter(UnbrandedPdfFileWriter):
     def __init__(self):
         super().__init__()
+        self._set_odoo_metadata()
+
+    def cloneReaderDocumentRoot(self, reader):
+        super().cloneReaderDocumentRoot(reader)
+        if PDF_BACKEND == "pypdf":
+            # pypdf clears writer metadata when cloning the document root.
+            self._set_odoo_metadata()
+
+    def _set_odoo_metadata(self):
         self.addMetadata({
             '/Creator': "Odoo",
             '/Producer': "Odoo",
@@ -284,20 +322,26 @@ class OdooPdfFileWriter(PdfFileWriter):
     def cloneReaderDocumentRoot(self, reader):
         super().cloneReaderDocumentRoot(reader)
         self._reader = reader
-        # Try to read the header coming in, and reuse it in our new PDF
-        # This is done in order to allows modifying PDF/A files after creating them (as PyPDF does not read it)
-        stream = reader.stream
-        stream.seek(0)
-        header = stream.readlines(9)
-        # Should always be true, the first line of a pdf should have 9 bytes (%PDF-1.x plus a newline)
-        if len(header) == 1:
-            # If we found a header, set it back to the new pdf
-            self._header = header[0]
-            # Also check the second line. If it is PDF/A, it should be a line starting by % following by four bytes + \n
-            second_line = stream.readlines(1)[0]
-            if second_line.decode('latin-1')[0] == '%' and len(second_line) == 6:
-                self._header += second_line
-                self.is_pdfa = True
+        if PDF_BACKEND == "pypdf":
+            # The writer emits its own binary marker on the second line.
+            self.pdf_header = reader.pdf_header
+            metadata = reader.xmp_metadata
+            self.is_pdfa = bool(metadata and metadata.pdfaid_part)
+        else:
+            # Try to read the header coming in, and reuse it in our new PDF
+            # This is done in order to allows modifying PDF/A files after creating them (as PyPDF does not read it)
+            stream = reader.stream
+            stream.seek(0)
+            header = stream.readlines(9)
+            # Should always be true, the first line of a pdf should have 9 bytes (%PDF-1.x plus a newline)
+            if len(header) == 1:
+                # If we found a header, set it back to the new pdf
+                self._header = header[0]
+                # Also check the second line. If it is PDF/A, it should be a line starting by % following by four bytes + \n
+                second_line = stream.readlines(1)[0]
+                if second_line.decode('latin-1')[0] == '%' and len(second_line) == 6:
+                    self._header += second_line
+                    self.is_pdfa = True
         # Look if we have an ID in the incoming stream and use it.
         pdf_id = reader.trailer.get('/ID', None)
         if pdf_id:
@@ -314,7 +358,10 @@ class OdooPdfFileWriter(PdfFileWriter):
         # where 'n' is a single digit number between 0 (30h) and 7 (37h) "
         # " The aforementioned EOL marker shall be immediately followed by a % (25h) character followed by at least four
         # bytes, each of whose encoded byte values shall have a decimal value greater than 127 "
-        self._header = b"%PDF-1.7\n%\xFF\xFF\xFF\xFF"
+        if PDF_BACKEND == "pypdf":
+            self.pdf_header = "%PDF-1.7"
+        else:
+            self._header = b"%PDF-1.7\n%\xFF\xFF\xFF\xFF"
 
         # Add a document ID to the trailer. This is only needed when using encryption with regular PDF, but is required
         # when using PDF/A

@@ -1,0 +1,57 @@
+name: Odoo 16 jQuery compatibility
+
+on:
+  pull_request:
+    paths:
+      - addons/web/static/lib/jquery/jquery.js
+      - addons/website/models/website_snippet_filter.py
+      - addons/website/static/src/snippets/s_rating/options.js
+      - addons/mass_mailing/static/src/snippets/s_rating/options.js
+      - tools/maintenance/jquery/**
+      - .github/workflows/maintenance-jquery.yml
+
+permissions:
+  contents: read
+
+jobs:
+  browser-plugins:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked fixture dependencies
+        working-directory: tools/maintenance/jquery
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify vendor source and run DOM compatibility
+        run: |
+          test "$(git hash-object addons/web/static/lib/jquery/jquery.js)" = cee32527fad8cb136231073fec2ad28d26af886a
+          node tools/maintenance/jquery/compatibility.cjs
+
+  portal-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Linux and browser dependencies
+        run: |
+          build_dir="$(mktemp -d)"
+          sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
+          cp .github/tests/odoo-linux310-wheels.lock "$build_dir/wheels.lock"
+          cp .github/tests/pypdf-linux310.lock .github/tests/werkzeug-linux310.lock "$build_dir/"
+          cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
+          FROM python:3.10-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends postgresql chromium chromium-driver python3-selenium wkhtmltopdf fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+          COPY requirements.txt wheels.lock pypdf-linux310.lock werkzeug-linux310.lock /tmp/
+          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8'
+          RUN pip install --only-binary=:all: --no-deps --require-hashes -r /tmp/wheels.lock -r /tmp/pypdf-linux310.lock -r /tmp/werkzeug-linux310.lock
+          DOCKERFILE
+          docker build -t odoo-jquery-portal "$build_dir"
+      - name: Run PostgreSQL, Odoo and Chromium with loopback only
+        run: |
+          docker run --rm --network none --shm-size=512m \
+            --mount "type=bind,src=$PWD,dst=/source,readonly" \
+            --workdir /source odoo-jquery-portal bash -euc 'python -m pip check; ODOO_WERKZEUG_VARIANT=maintained ODOO_PDF_VARIANT=maintained PYTHONPATH=/source python -B .github/tests/r3_runtime_contract.py; bash tools/maintenance/jquery/portal-ci.sh'
