@@ -2,7 +2,7 @@ name: Odoo 16 security backports
 
 on:
   push:
-    branches: [maintenance/16.0-security]
+    branches: [maintenance/16.0-security, maintenance/16.0-base-26031c4]
   pull_request:
     branches: [maintenance/16.0-base-26031c4]
   workflow_dispatch:
@@ -22,12 +22,12 @@ jobs:
         shell: bash
         run: |
           build_dir="$(mktemp -d)"
-          sed -E '/^(psycopg2|python-ldap|reportlab|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
+          sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
           cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
           FROM python:3.10-bookworm
           RUN apt-get update && apt-get install -y --no-install-recommends postgresql && rm -rf /var/lib/apt/lists/*
           COPY requirements.txt /tmp/requirements.txt
-          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'reportlab==3.6.13' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
+          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
           DOCKERFILE
           docker build -t odoo-security-regressions "$build_dir"
       - name: Run synthetic database tests without external networking
@@ -46,11 +46,34 @@ jobs:
                 --db_host=/var/run/postgresql --db_user=odoo_lab --database=odoo_patch_lab \
                 --addons-path=addons --data-dir=/tmp/odoo-data --no-http --max-cron-threads=0 \
                 --stop-after-init -i test_read_group,test_mail,sale_management,l10n_generic_coa,portal \
-                --test-tags="/base:TestSanitizer.test_meta_charset_mismatch,/base:TestSanitizer.test_quote_outlook_html,/test_read_group,/test_mail:TestAPI.test_message_update_content,/portal:TestPortalWizard.test_portal_wizard_acl,/portal:TestMessageFormatPortal.test_mail_message_format,/sale:TestSaleOrder.test_sale_order_standard_flow,/sale:TestAccessRights.test_access_portal_user,/account:TestAccountJournalDashboard.test_customer_invoice_dashboard" \
+                --test-tags="/base:TestSanitizer.test_meta_charset_mismatch,/base:TestSanitizer.test_quote_outlook_html,/test_read_group,/test_mail:TestAPI.test_message_update_content,/portal:TestPortalWizard.test_portal_wizard_acl,/portal:TestMessageFormatPortal.test_mail_message_format,/sale:TestSaleOrder.test_sale_order_standard_flow,/sale:TestAccessRights.test_access_portal_user,/account:TestAccountJournalDashboard.test_customer_invoice_dashboard,/base:TestImage,/base:TestIrAttachment.test_10_image_autoresize" \
                 --logfile=/tmp/odoo-test.log || { grep -E -A 30 "ERROR|Traceback" /tmp/odoo-test.log | tail -n 240; tail -n 50 /tmp/odoo-test.log; exit 1; }
               grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log || { tail -n 100 /tmp/odoo-test.log; exit 1; }
               if grep -Ei "skipped .*test_customer_invoice_dashboard|Accounting Tests skipped" /tmp/odoo-test.log; then exit 1; fi
-              for test_case in test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard; do
+              for test_case in test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard test_11_image_process_size test_10_image_autoresize; do
                 grep -E "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
               done
             '
+
+  ubuntu-2204-runtime:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10.12'
+      - name: Verify the locked wheels and prepare the Odoo runtime
+        shell: bash
+        run: |
+          grep -E '^Ubuntu 22\.04' /etc/issue
+          sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > /tmp/odoo-runtime-requirements.txt
+          python -m pip install -r /tmp/odoo-runtime-requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
+          python -m pip install --only-binary=:all: --no-deps --force-reinstall --require-hashes -r .github/tests/odoo-linux310-wheels.lock
+      - name: Start the Odoo entry point and exercise TLS offline
+        shell: bash
+        run: |
+          sudo unshare --net -- "$(command -v python)" -B odoo-bin --version | grep -E 'Odoo Server 16\.0'
+          sudo unshare --net -- "$(command -v python)" -B .github/tests/odoo_tls_smoke.py
