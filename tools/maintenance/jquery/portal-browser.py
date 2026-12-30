@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 from urllib.error import URLError
 from urllib.request import urlopen
+from urllib.parse import urlsplit
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -45,7 +46,7 @@ try:
     browser.find_element(By.NAME, "login").send_keys(fixture["login"])
     browser.find_element(By.NAME, "password").send_keys(fixture["password"])
     browser.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
-    WebDriverWait(browser, 45).until(lambda current: "/my/quotes" in current.current_url)
+    WebDriverWait(browser, 45).until(lambda current: urlsplit(current.current_url).path == "/my/quotes")
     assert fixture["order_name"] in browser.page_source
 
     browser.get(origin + quote)

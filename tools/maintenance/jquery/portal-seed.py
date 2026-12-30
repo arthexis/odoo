@@ -18,6 +18,7 @@ quote = env["sale.order"].create({
     "order_line": [(0, 0, {"product_id": product.id, "name": "Synthetic Browser Product", "product_uom_qty": 1, "price_unit": 100})],
 })
 # Mark the quotation as sent without calling the mail composer.
+quote.message_subscribe(partner_ids=[partner.id])
 quote.write({"state": "sent"})
 env["ir.config_parameter"].sudo().set_param("web.base.url", "http://127.0.0.1:8069")
 env["ir.config_parameter"].sudo().set_param("report.url", "http://127.0.0.1:8069")
