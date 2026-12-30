@@ -65,6 +65,24 @@ try:
         };
     """, fixture["fragment"])
     assert info == {"version": "3.6.3", "plugins": True, "fragment": ["empty", "sibling"], "rating": "  ", "form": "item=one&item=two", "assets": True}, info
+    rating_result = browser.execute_async_script("""
+        const done = arguments[arguments.length - 1];
+        fetch("/website/static/src/snippets/s_rating/options.js").then(async response => {
+            if (!response.ok) throw new Error("Rating asset unavailable");
+            const source = await response.text();
+            const options = {registry: {}, Class: {extend: implementation => implementation}};
+            const loader = {define: (_name, build) => build(key => key === "web_editor.snippets.options" ? options : {})};
+            new Function("odoo", source)(loader);
+            const implementation = options.registry.Rating;
+            const target = $('<div class="s_rating_icons"><span class="s_rating_active_icons"></span><span class="s_rating_inactive_icons"></span></div>');
+            implementation._createIcons.call({
+                $target: target, nbActiveIcons: 2, nbTotalIcons: 3, iconType: "fa-star",
+                _renderIcons: implementation._renderIcons,
+            });
+            done({active: target.find(".fa-star").length, inactive: target.find(".fa-star-o").length, spacing: target.text()});
+        }).catch(error => done({error: String(error)}));
+    """)
+    assert rating_result == {"active": 2, "inactive": 1, "spacing": "   "}, rating_result
     result = browser.execute_async_script("""
         const done = arguments[arguments.length - 1];
         fetch(arguments[0]).then(async response => {
