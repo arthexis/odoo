@@ -28,3 +28,28 @@ jobs:
         run: |
           test "$(git hash-object addons/web/static/lib/jquery/jquery.js)" = cee32527fad8cb136231073fec2ad28d26af886a
           node tools/maintenance/jquery/compatibility.cjs
+
+  portal-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Linux and browser dependencies
+        run: |
+          build_dir="$(mktemp -d)"
+          sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > "$build_dir/requirements.txt"
+          cp .github/tests/odoo-linux310-wheels.lock "$build_dir/wheels.lock"
+          cat > "$build_dir/Dockerfile" <<'DOCKERFILE'
+          FROM python:3.10-bookworm
+          RUN apt-get update && apt-get install -y --no-install-recommends postgresql chromium chromium-driver python3-selenium wkhtmltopdf fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+          COPY requirements.txt wheels.lock /tmp/
+          RUN pip install --no-cache-dir -r /tmp/requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1' && pip install --only-binary=:all: --no-deps --force-reinstall --require-hashes -r /tmp/wheels.lock
+          DOCKERFILE
+          docker build -t odoo-jquery-portal "$build_dir"
+      - name: Run PostgreSQL, Odoo and Chromium with loopback only
+        run: |
+          docker run --rm --network none --shm-size=512m \
+            --mount "type=bind,src=$PWD,dst=/source,readonly" \
+            --workdir /source odoo-jquery-portal bash tools/maintenance/jquery/portal-ci.sh
