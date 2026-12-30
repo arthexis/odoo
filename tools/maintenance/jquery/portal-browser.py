@@ -94,5 +94,39 @@ try:
     assert result["magic"] == "%PDF-" and result["size"] > 1000, result
     print("Chromium passed protected quotation listing and detail, bundled jQuery and plugins, rendered fragment and rating markup, and served quotation PDF.")
     print("Served exact jQuery asset git blob", blob)
+    browser.get(origin + f"/shop/product/{fixture['product_template_id']}")
+    add_to_cart = WebDriverWait(browser, 30).until(
+        lambda current: current.find_element(By.ID, "add_to_cart")
+    )
+    add_to_cart.click()
+    WebDriverWait(browser, 30).until(
+        lambda current: current.execute_async_script("""
+            const done = arguments[arguments.length - 1];
+            fetch("/shop/cart/quantity", {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({jsonrpc: "2.0", method: "call", params: {}, id: 1}),
+            }).then(response => response.json()).then(data => done(data.result)).catch(() => done(null));
+        """) == 1
+    )
+    browser.get(origin + "/shop/cart")
+    assert "Synthetic Browser Product" in browser.page_source
+    print("Chromium passed the storefront add-to-cart form without checkout or payment.")
+
+    browser.delete_all_cookies()
+    browser.get(origin + "/web/login?redirect=/web")
+    browser.find_element(By.NAME, "login").send_keys(fixture["admin_login"])
+    browser.find_element(By.NAME, "password").send_keys("synthetic-backend-fixture")
+    browser.find_element(By.CSS_SELECTOR, 'button[type="submit"]').click()
+    WebDriverWait(browser, 60).until(lambda current: current.execute_script("""
+        return Boolean(document.querySelector(".o_web_client") && window.jQuery && window.odoo);
+    """))
+    backend = browser.execute_script("""
+        return {
+            version: window.jQuery.fn.jquery,
+            assets: [...document.scripts].some(script => script.src.includes("web.assets_backend")),
+        };
+    """)
+    assert backend == {"version": "3.6.3", "assets": True}, backend
+    print("Chromium passed synthetic backend login and verified jQuery in the backend bundle.")
 finally:
     browser.quit()

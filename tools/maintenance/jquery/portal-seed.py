@@ -12,7 +12,11 @@ env["res.users"].with_context(no_reset_password=True).create({
     "login": login, "password": password, "partner_id": partner.id,
     "groups_id": [(6, 0, [env.ref("base.group_portal").id])],
 })
-product = env["product.product"].create({"name": "Synthetic Browser Product", "list_price": 100})
+admin = env.ref("base.user_admin")
+admin.password = "synthetic-backend-fixture"
+product = env["product.product"].create({
+    "name": "Synthetic Browser Product", "list_price": 100, "website_published": True,
+})
 quote = env["sale.order"].create({
     "partner_id": partner.id, "company_id": company.id, "client_order_ref": "SYNTHETIC-REFERENCE",
     "order_line": [(0, 0, {"product_id": product.id, "name": "Synthetic Browser Product", "product_uom_qty": 1, "price_unit": 100})],
@@ -39,6 +43,7 @@ assert '</section>' in fragment, fragment
 
 Path("/tmp/portal-fixture.json").write_text(json.dumps({
     "login": login, "password": password, "order_id": quote.id, "order_name": quote.name, "fragment": fragment,
+    "product_template_id": product.product_tmpl_id.id, "admin_login": admin.login,
 }))
 env.cr.commit()
 print("Synthetic portal buyer and quotation seeded; website snippet serialized as HTML.")
