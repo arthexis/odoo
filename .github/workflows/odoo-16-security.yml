@@ -36,6 +36,7 @@ jobs:
           docker run --rm --network none --mount "type=bind,src=$PWD,dst=/source,readonly" \
             --workdir /source odoo-security-regressions bash -euc '
               export TZ=UTC
+              python -B .github/tests/odoo_tls_smoke.py
               pg_ctlcluster 15 main start
               useradd --create-home odoo_lab
               runuser -u postgres -- createuser odoo_lab
@@ -53,3 +54,26 @@ jobs:
                 grep -E "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
               done
             '
+
+  ubuntu-2204-runtime:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10.12'
+      - name: Verify the locked wheels and prepare the Odoo runtime
+        shell: bash
+        run: |
+          grep -E '^Ubuntu 22\.04' /etc/issue
+          sed -E '/^(psycopg2|python-ldap|lxml|gevent|greenlet|psutil|PyPDF2)==/d' requirements.txt > /tmp/odoo-runtime-requirements.txt
+          python -m pip install -r /tmp/odoo-runtime-requirements.txt 'setuptools<81' 'psycopg2-binary==2.9.11' 'lxml==4.9.4' 'gevent==23.9.1' 'greenlet==3.0.3' 'psutil==5.9.8' 'PyPDF2==2.12.1'
+          python -m pip install --only-binary=:all: --no-deps --force-reinstall --require-hashes -r .github/tests/odoo-linux310-wheels.lock
+      - name: Start the Odoo entry point and exercise TLS offline
+        shell: bash
+        run: |
+          sudo unshare --net -- "$(command -v python)" -B odoo-bin --version | grep -E 'Odoo Server 16\.0'
+          sudo unshare --net -- "$(command -v python)" -B .github/tests/odoo_tls_smoke.py
