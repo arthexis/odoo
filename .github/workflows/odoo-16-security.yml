@@ -61,7 +61,7 @@ jobs:
                 --logfile=/tmp/odoo-test.log || { grep -E -A 30 "ERROR|Traceback" /tmp/odoo-test.log | tail -n 240; tail -n 50 /tmp/odoo-test.log; exit 1; }
               grep -E "0 failed, 0 error\(s\) of [1-9][0-9]* tests" /tmp/odoo-test.log || { tail -n 100 /tmp/odoo-test.log; exit 1; }
               if grep -Ei "skipped .*test_customer_invoice_dashboard|Accounting Tests skipped" /tmp/odoo-test.log; then exit 1; fi
-              for test_case in test_merge_pdf test_pdf_merger_without_bookmarks test_rotate_pdf test_branded_file_writer test_odoo_pdf_file_reader_with_owner_encryption test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard test_11_image_process_size test_10_image_autoresize; do
+              for test_case in test_merge_pdf test_pdfa_with_unsigned_synthetic_cfdi test_pdf_merger_without_bookmarks test_rotate_pdf test_branded_file_writer test_odoo_pdf_file_reader_with_owner_encryption test_complex_case test_meta_charset_mismatch test_message_update_content test_portal_wizard_acl test_mail_message_format test_sale_order_standard_flow test_access_portal_user test_customer_invoice_dashboard test_11_image_process_size test_10_image_autoresize; do
                 grep -E "Starting [[:alnum:]_]+\.${test_case} " /tmp/odoo-test.log
               done
             '
