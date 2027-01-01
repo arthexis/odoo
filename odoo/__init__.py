@@ -72,9 +72,12 @@ if hasattr(time, 'tzset'):
 # because some pdf won't fit into allocated memory
 # https://docs.python.org/3/library/zlib.html#zlib.decompressobj
 # ----------------------------------------------------------
-import PyPDF2
-
 try:
+    import PyPDF2
+except ModuleNotFoundError as error:
+    if error.name != "PyPDF2":
+        raise
+else:
     import zlib
 
     def _decompress(data):
@@ -82,8 +85,6 @@ try:
         return zobj.decompress(data)
 
     PyPDF2.filters.decompress = _decompress
-except ImportError:
-    pass # no fix required
 
 #----------------------------------------------------------
 # Shortcuts

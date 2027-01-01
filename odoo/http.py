@@ -164,7 +164,7 @@ from .exceptions import UserError, AccessError, AccessDenied
 from .modules.module import get_manifest
 from .modules.registry import Registry
 from .service import security, model as service_model
-from .tools import (config, consteq, date_utils, file_path, parse_version,
+from .tools import (config, consteq, date_utils, file_path,
                     profiler, submap, unique, ustr,)
 from .tools.geoipresolver import GeoIPResolver
 from .tools.func import filter_kwargs, lazy_property
@@ -253,7 +253,7 @@ ROUTING_KEYS = {
     'alias', 'host', 'methods',
 }
 
-if parse_version(werkzeug.__version__) >= parse_version('2.0.2'):
+if 'websocket' in inspect.signature(werkzeug.routing.Rule).parameters:
     # Werkzeug 2.0.2 adds the websocket option. If a websocket request
     # (ws/wss) is trying to access an HTTP route, a WebsocketMismatch
     # exception is raised. On the other hand, Werkzeug 0.16 does not
@@ -1114,6 +1114,10 @@ class FutureResponse:
     # used by werkzeug.Response.set_cookie
     charset = 'utf-8'
     max_cookie_size = 4093
+
+    @property
+    def _charset(self):
+        return self.charset
 
     def __init__(self):
         self.headers = werkzeug.datastructures.Headers()
